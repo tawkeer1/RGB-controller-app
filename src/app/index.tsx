@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   Pressable,
   ScrollView,
@@ -11,7 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { FoundDevice, LedBleClient } from "@/features/ble/ble-client";
+import { backgroundDelay, FoundDevice, LedBleClient } from "@/features/ble/ble-client";
 import { Family, hexToRgb, rgbToHex } from "@/features/ble/protocol";
 import {
   Effect,
@@ -56,7 +57,7 @@ export default function Home() {
   const [micLevel, setMicLevel] = useState(0);
   const [notice, setNotice] = useState("Scan for your BanlanX LED controller.");
 
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const animToken = useRef(0);
   const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startedAt = useRef(0);
   const activeModeRef = useRef<"none" | "color" | "native" | "custom" | "music">("none");
@@ -69,10 +70,7 @@ export default function Home() {
   hexRef.current = hex;
 
   const stopAnimation = () => {
-    if (timer.current) {
-      clearInterval(timer.current);
-      timer.current = null;
-    }
+    animToken.current += 1;
     microphone.stop();
     client.drop("color");
     setMusic(false);
@@ -241,20 +239,22 @@ export default function Home() {
       setPower(true);
       client.ensureSolidMode();
       startedAt.current = Date.now();
-      const sendFrame = () => {
-        if (!client.connected) {
-          stopAnimation();
-          return;
+      const token = ++animToken.current;
+      void (async () => {
+        while (animToken.current === token) {
+          if (!client.connected) {
+            stopAnimation();
+            break;
+          }
+          client
+            .setColor(
+              renderCustom(effect.style ?? 0, (Date.now() - startedAt.current) / 1000, 0.35, speedRef.current),
+              brightnessRef.current,
+            )
+            .catch(() => undefined);
+          await backgroundDelay(80);
         }
-        client
-          .setColor(
-            renderCustom(effect.style ?? 0, (Date.now() - startedAt.current) / 1000, 0.35, speedRef.current),
-            brightnessRef.current,
-          )
-          .catch(() => undefined);
-      };
-      sendFrame();
-      timer.current = setInterval(sendFrame, 80);
+      })();
       setNotice(`${effect.name} is streaming as a whole-strip animation.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not start effect.");
@@ -278,7 +278,9 @@ export default function Home() {
           stopAnimation();
           return;
         }
-        setMicLevel(frame.level);
+        if (AppState.currentState === "active") {
+          setMicLevel(frame.level);
+        }
         const levelScaled = Math.max(8, Math.round(brightnessRef.current * (0.15 + 0.85 * frame.level)));
         client
           .setColor(

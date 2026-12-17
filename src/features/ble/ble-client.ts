@@ -1,7 +1,16 @@
 import { BleManager, Device, State, Subscription } from "react-native-ble-plx";
-import { PermissionsAndroid, Platform } from "react-native";
+import { NativeModules, PermissionsAndroid, Platform } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { decode, encode } from "base-64";
+
+const micService = NativeModules.MicService as { delay?: (ms: number) => Promise<void> } | undefined;
+
+export function backgroundDelay(ms: number): Promise<void> {
+  if (Platform.OS === "android" && micService?.delay) {
+    return micService.delay(ms).catch(() => new Promise(resolve => setTimeout(resolve, ms)));
+  }
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 import {
   commands,
   detectModel,
@@ -340,7 +349,9 @@ export class LedBleClient {
           this.writeCharacteristic,
           payload,
         ),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Bluetooth write timed out.")), 1500)),
+        backgroundDelay(1500).then(() => {
+          throw new Error("Bluetooth write timed out.");
+        }),
       ]);
     }
     this.lastWriteAt = Date.now();
@@ -384,7 +395,7 @@ export class LedBleClient {
       while (this.queue.length > 0 && this.device) {
         const waitMs = this.lastWriteAt + this.nextGapMs - Date.now();
         if (waitMs > 0) {
-          await new Promise(r => setTimeout(r, waitMs));
+          await backgroundDelay(waitMs);
         }
         const item = this.queue.shift();
         if (!item) continue;
