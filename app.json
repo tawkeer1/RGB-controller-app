@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "LED Controller",
+    "slug": "led-controller",
+    "scheme": "ledcontroller",
+    "plugins": [
+      "expo-router",
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "neverForLocation": true,
+          "modes": [
+            "central"
+          ],
+          "bluetoothAlwaysPermission": "Allow LED Controller to connect to your LED strip."
+        }
+      ]
+    ],
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.tawkeer.ledcontroller",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "LED Controller connects to your LED strip.",
+        "NSMicrophoneUsageDescription": "LED Controller listens to music for reactive effects."
+      }
+    },
+    "android": {
+      "package": "com.tawkeer.ledcontroller",
+      "permissions": [
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN"
+      ]
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ab0122e5-2e94-40a7-a133-71f878813140"
+      }
+    },
+    "owner": "tawkeer"
+  }
+}

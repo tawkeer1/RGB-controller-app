@@ -1,0 +1,79 @@
+# LED Controller Mobile
+
+A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED strip controllers (**SP611E, SP613E, SP614E, SP617E, SP620E, SP621E, SP623E, SP624E**).
+
+> Unofficial project, not affiliated with BanlanX / SPLED.
+
+---
+
+## Features
+
+- **Bluetooth LE Discovery & Control:** Automatic BanlanX v2/v3 model detection, power ON/OFF toggle, disconnect support, manual protocol switcher, and a coalescing BLE write queue for smooth, lag-free slider updates.
+- **Color Picker:** Interactive Hue, Saturation, and Brightness sliders, live RGB & editable `#RRGGBB` Hex input, 18 color presets, and saved favorite swatches.
+- **Built-in Controller Effects:** All 142 BanlanX v2 effects and 21 BanlanX v3 effects with category filter pills, search, active effect highlighting, speed, and effect length sliders.
+- **Custom Effects:** 100 app-rendered animations (`Tawkeer_1`–`Tawkeer_100`) across 20 motion profiles.
+- **Music Reactive Modes:** Controller music effects plus 15 real-time phone-microphone modes (bass, mid, treble, and beat detection).
+
+---
+
+## Supported Controllers
+
+| Family | Models | Wire Format |
+|---|---|---|
+| **BanlanX v2** (SPI) | `SP611E`, `SP617E`, `SP620E`, `SP621E` | `A0 <opcode> <length> <payload>` |
+| **BanlanX v3** (PWM) | `SP613E`, `SP614E`, `SP623E`, `SP624E` | `<opcode> <length> <payload>` |
+
+> **Note:** BanlanX controllers only accept one Bluetooth connection at a time. Make sure the official BanlanX app is closed before scanning.
+
+---
+
+## Installation & Running
+
+> **Important:** This app uses native Bluetooth (`react-native-ble-plx`) and live microphone PCM capture (`react-native-audio-record`), so it **cannot run in Expo Go**. Test on a **physical Android or iOS device** using a build below.
+
+### Option 1: Build an Android APK on Expo Cloud (EAS)
+
+1. Install EAS CLI and log in:
+   ```bash
+   npm install -g eas-cli
+   eas login
+   ```
+2. Install project dependencies:
+   ```bash
+   cd mobile
+   npm install
+   ```
+3. Build a standalone `.apk` (`preview` profile):
+   ```bash
+   eas build --platform android --profile preview
+   ```
+   *(Or use `--profile development` to build a dev-client APK for live reload with `npm start`.)*
+4. Download the `.apk` from the link or QR code shown by EAS and install it on your Android phone.
+
+### Option 2: Build & Run Locally via USB
+
+```bash
+cd mobile
+npm install
+npx expo prebuild
+npx expo run:android
+# or on macOS for iOS:
+npx expo run:ios
+```
+
+---
+
+## Permissions
+
+When opening the app for the first time, allow:
+- **Nearby devices / Bluetooth** (required for scanning and connecting to your LED controller)
+- **Microphone** (only required when using Phone Microphone music modes)
+
+---
+
+## Development Checks
+
+```bash
+cd mobile
+npm run typecheck
+```
