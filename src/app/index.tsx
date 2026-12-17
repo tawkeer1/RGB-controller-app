@@ -294,7 +294,7 @@ export default function Home() {
           .catch(() => undefined);
       });
       setMusic(true);
-      setNotice(`${mode.name} is listening to the phone microphone.`);
+      setNotice(`${mode.name} is listening (background mic active).`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not start microphone mode.");
     }

@@ -1,7 +1,14 @@
 import AudioRecord from "react-native-audio-record";
 import { decode } from "base-64";
-import { PermissionsAndroid, Platform } from "react-native";
+import { NativeModules, PermissionsAndroid, Platform } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
+
+type MicServiceNative = {
+  start: () => Promise<boolean>;
+  stop: () => Promise<boolean>;
+};
+
+const micService = NativeModules.MicService as MicServiceNative | undefined;
 
 export type AudioFrame = { level: number; bass: number; mid: number; treble: number; beat: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -50,6 +57,9 @@ export class MicrophoneAnalyser {
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
         throw new Error("Microphone permission was denied.");
       }
+      if (Number(Platform.Version) >= 33 && PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS) {
+        await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => undefined);
+      }
     }
     await this.stopAsync();
     this.callback = callback;
@@ -60,6 +70,10 @@ export class MicrophoneAnalyser {
     this.envLevel = 0;
     this.lastEnergy = 0;
     this.lastEmitAt = 0;
+
+    if (Platform.OS === "android") {
+      await micService?.start().catch(() => undefined);
+    }
 
     AudioRecord.init({
       sampleRate: 16000,
@@ -85,6 +99,9 @@ export class MicrophoneAnalyser {
     } catch {
       // Ignore stop errors if recorder was not active.
     }
+    if (Platform.OS === "android") {
+      void micService?.stop().catch(() => undefined);
+    }
   }
 
   private async stopAsync() {
@@ -98,6 +115,9 @@ export class MicrophoneAnalyser {
       ]);
     } catch {
       // Ignore stop errors if recorder was not active.
+    }
+    if (Platform.OS === "android") {
+      await micService?.stop().catch(() => undefined);
     }
   }
 
