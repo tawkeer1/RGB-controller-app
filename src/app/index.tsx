@@ -50,9 +50,11 @@ export default function Home() {
   const [brightness, setBrightness] = useState(180);
   const [speed, setSpeed] = useState(5);
   const [length, setLength] = useState(60);
+  const [sensitivity, setSensitivity] = useState(10);
   const [hex, setHex] = useState("#7c5cff");
   const [savedColors, setSavedColors] = useState<string[]>(["#ff2a6d", "#00e5ff", "#ffd6a0"]);
   const [music, setMusic] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [notice, setNotice] = useState("Scan for your BanlanX LED controller.");
 
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -73,7 +75,9 @@ export default function Home() {
       timer.current = null;
     }
     microphone.stop();
+    client.drop("color");
     setMusic(false);
+    setMicLevel(0);
   };
 
   useEffect(() => {
@@ -223,10 +227,14 @@ export default function Home() {
       setSelected(effect.id);
       if (effect.kind === "native" || (effect.kind === "music" && effect.id < 0x200)) {
         activeModeRef.current = "native";
+        if (effect.kind === "music") {
+          client.ensureControllerMic(sensitivity);
+        }
         await client.setEffect(effect.id);
         await client.setBrightness(brightnessRef.current);
         await client.setSpeed(speedRef.current);
         if (client.family === "v2") await client.setLength(length);
+        setPower(true);
         setNotice(`${effect.name} is active on the controller.`);
         return;
       }
@@ -234,15 +242,23 @@ export default function Home() {
         throw new Error("Connect an LED controller first.");
       }
       activeModeRef.current = "custom";
+      setPower(true);
+      client.ensureSolidMode();
       startedAt.current = Date.now();
-      timer.current = setInterval(() => {
+      const sendFrame = () => {
+        if (!client.connected) {
+          stopAnimation();
+          return;
+        }
         client
           .setColor(
-            renderCustom(effect.style ?? 0, (Date.now() - startedAt.current) / 1000, 0.3, speedRef.current),
+            renderCustom(effect.style ?? 0, (Date.now() - startedAt.current) / 1000, 0.35, speedRef.current),
             brightnessRef.current,
           )
-          .catch(() => stopAnimation());
-      }, 80);
+          .catch(() => undefined);
+      };
+      sendFrame();
+      timer.current = setInterval(sendFrame, 80);
       setNotice(`${effect.name} is streaming as a whole-strip animation.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not start effect.");
@@ -257,21 +273,30 @@ export default function Home() {
         throw new Error("Connect an LED controller first.");
       }
       activeModeRef.current = "music";
+      setPower(true);
+      client.ensureSolidMode();
+      microphone.setSensitivity(sensitivity);
       startedAt.current = Date.now();
       await microphone.start(frame => {
+        if (!client.connected) {
+          stopAnimation();
+          return;
+        }
+        setMicLevel(frame.level);
         const energy =
           mode.style === 0 ? frame.bass : mode.style === 10 ? frame.treble : mode.style === 5 ? frame.mid : frame.level;
+        const levelScaled = Math.max(8, Math.round(brightnessRef.current * (0.15 + 0.85 * frame.level)));
         client
           .setColor(
             renderCustom(
               mode.style ?? 0,
               (Date.now() - startedAt.current) / 1000,
-              energy + (frame.beat ? 0.25 : 0),
+              energy + (frame.beat ? 0.3 : 0),
               speedRef.current,
             ),
-            Math.max(1, Math.round(brightnessRef.current * (0.3 + 0.7 * frame.level))),
+            levelScaled,
           )
-          .catch(() => stopAnimation());
+          .catch(() => undefined);
       });
       setMusic(true);
       setNotice(`${mode.name} is listening to the phone microphone.`);
@@ -303,6 +328,14 @@ export default function Home() {
     setLength(value);
     if (client.connected && client.family === "v2") {
       client.setLength(value).catch(() => undefined);
+    }
+  };
+
+  const updateSensitivity = (value: number) => {
+    setSensitivity(value);
+    microphone.setSensitivity(value);
+    if (client.connected && activeModeRef.current === "native") {
+      client.setSensitivity(value).catch(() => undefined);
     }
   };
 
@@ -541,6 +574,18 @@ export default function Home() {
                 onChange={updateLength}
               />
             )}
+            {tab === "music" && (
+              <SliderControl
+                compact
+                label="Sensitivity"
+                value={sensitivity}
+                min={1}
+                max={family === "v3" ? 15 : 16}
+                formatValue={v => `${v}`}
+                accentColor="#34d399"
+                onChange={updateSensitivity}
+              />
+            )}
           </View>
 
           {selectedEffect && (
@@ -553,16 +598,31 @@ export default function Home() {
           )}
 
           {tab === "music" && (
-            <Pressable
-              onPress={() =>
-                music
-                  ? stopAnimation()
-                  : Alert.alert("Choose a phone microphone mode", "Tap any Phone microphone card below to start.")
-              }
-              style={[styles.primary, styles.musicBtn]}
-            >
-              <Text style={styles.primaryText}>{music ? "Stop microphone" : "Phone microphone tip"}</Text>
-            </Pressable>
+            <View style={styles.musicHeaderRow}>
+              {music ? (
+                <View style={styles.micMeterWrap}>
+                  <Text style={styles.micMeterLabel}>Mic</Text>
+                  <View style={styles.micMeterTrack}>
+                    <View style={[styles.micMeterFill, { width: `${Math.round(micLevel * 100)}%` }]} />
+                  </View>
+                  <Pressable onPress={stopAnimation} style={styles.stopMicBtn}>
+                    <Text style={styles.stopMicText}>Stop</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() =>
+                    Alert.alert(
+                      "Music modes",
+                      "Tap any Phone microphone card to react using your phone's mic, or Controller music to use the strip's built-in mic.",
+                    )
+                  }
+                  style={[styles.primary, styles.musicBtn]}
+                >
+                  <Text style={styles.primaryText}>Tap a card below to start music mode</Text>
+                </Pressable>
+              )}
+            </View>
           )}
 
           <TextInput
@@ -692,7 +752,37 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   primaryScanning: { backgroundColor: "#5b4199" },
-  musicBtn: { marginHorizontal: 16, marginBottom: 8, paddingVertical: 11 },
+  musicHeaderRow: { marginHorizontal: 16, marginBottom: 8 },
+  musicBtn: { paddingVertical: 11 },
+  micMeterWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: colors.cyan,
+  },
+  micMeterLabel: { color: colors.cyan, fontWeight: "800", fontSize: 12 },
+  micMeterTrack: {
+    flex: 1,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.surface2,
+    overflow: "hidden",
+  },
+  micMeterFill: { height: "100%", backgroundColor: "#34d399", borderRadius: 5 },
+  stopMicBtn: {
+    backgroundColor: "#331725",
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  stopMicText: { color: colors.danger, fontWeight: "800", fontSize: 12 },
   primaryText: { color: "white", fontWeight: "800" },
   showAllRow: {
     flexDirection: "row",

@@ -6,6 +6,7 @@ import {
   commands,
   detectModel,
   DeviceState,
+  effectSolid,
   Family,
   looksLikeBanlanx,
   Rgb,
@@ -58,6 +59,10 @@ export class LedBleClient {
   private draining = false;
   private lastWriteAt = 0;
   private nextGapMs = 0;
+  private poweredOn = false;
+  private singleModeReady = false;
+  private solidModeReady = false;
+  private controllerMicReady = false;
 
   family: Family = "v2";
   modelName: string | null = null;
@@ -182,6 +187,10 @@ export class LedBleClient {
     }
     this.family = family;
     this.modelName = modelName;
+    this.poweredOn = false;
+    this.singleModeReady = false;
+    this.solidModeReady = false;
+    this.controllerMicReady = false;
     this.assembler.reset();
 
     const connected = await this.manager.connectToDevice(id, { timeout: 15_000 });
@@ -283,6 +292,10 @@ export class LedBleClient {
     this.notifySub?.remove();
     this.notifySub = null;
     this.device = null;
+    this.poweredOn = false;
+    this.singleModeReady = false;
+    this.solidModeReady = false;
+    this.controllerMicReady = false;
     this.assembler.reset();
     const pending = this.queue.splice(0, this.queue.length);
     pending.forEach(item => item.reject(new Error(notifyReason || "Disconnected.")));
@@ -305,6 +318,9 @@ export class LedBleClient {
 
   setFamily(family: Family) {
     this.family = family;
+    this.singleModeReady = false;
+    this.solidModeReady = false;
+    this.controllerMicReady = false;
     this.assembler.reset();
   }
 
@@ -386,15 +402,68 @@ export class LedBleClient {
     }
   }
 
+  drop(key: string) {
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      if (this.queue[i].key === key) {
+        const [removed] = this.queue.splice(i, 1);
+        removed.resolve();
+      }
+    }
+  }
+
+  private ensureOn() {
+    if (!this.device || this.poweredOn) return;
+    this.poweredOn = true;
+    this.write(commands.power(this.family, true)).catch(() => undefined);
+  }
+
+  private ensureSingleMode() {
+    if (!this.device) return;
+    this.ensureOn();
+    if (!this.singleModeReady) {
+      this.singleModeReady = true;
+      this.write(commands.lightMode(this.family, 0)).catch(() => undefined);
+    }
+  }
+
+  /** Switches the controller out of any dynamic/music effect into solid-color mode so color frames take effect. */
+  ensureSolidMode() {
+    if (!this.device) return;
+    this.ensureSingleMode();
+    if (!this.solidModeReady) {
+      this.solidModeReady = true;
+      this.write(commands.effect(this.family, effectSolid(this.family))).catch(() => undefined);
+    }
+  }
+
+  ensureControllerMic(sensitivity?: number) {
+    if (!this.device) return;
+    this.ensureSingleMode();
+    if (!this.controllerMicReady) {
+      this.controllerMicReady = true;
+      this.write(commands.audioInput(this.family, 0)).catch(() => undefined);
+    }
+    if (sensitivity !== undefined) {
+      this.write(commands.sensitivity(this.family, sensitivity), "sensitivity").catch(() => undefined);
+    }
+  }
+
   query() {
     return this.write(commands.query(this.family));
   }
 
   setPower(on: boolean) {
+    this.poweredOn = on;
+    if (!on) {
+      this.singleModeReady = false;
+      this.solidModeReady = false;
+      this.drop("color");
+    }
     return this.write(commands.power(this.family, on));
   }
 
   setColor(rgb: Rgb, brightness: number, key: string | null = "color") {
+    this.ensureSolidMode();
     return this.write(commands.color(this.family, rgb, brightness), key);
   }
 
@@ -407,6 +476,12 @@ export class LedBleClient {
   }
 
   setEffect(id: number) {
+    this.ensureSingleMode();
+    const isSolid = id === effectSolid(this.family);
+    this.solidModeReady = isSolid;
+    if (!isSolid) {
+      this.drop("color");
+    }
     return this.write(commands.effect(this.family, id));
   }
 
@@ -416,5 +491,14 @@ export class LedBleClient {
 
   setLength(value: number) {
     return this.family === "v2" ? this.write(commands.length(value), "length") : Promise.resolve();
+  }
+
+  setSensitivity(value: number) {
+    return this.write(commands.sensitivity(this.family, value), "sensitivity");
+  }
+
+  setAudioInput(value: number) {
+    this.controllerMicReady = value === 0;
+    return this.write(commands.audioInput(this.family, value));
   }
 }

@@ -146,10 +146,14 @@ export const mobileMusicModes: Effect[] = mobileMusicNames.map((name, index) => 
   style: index,
 }));
 
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
 const hsv = (h: number, s = 1, v = 1): Rgb => {
-  const c = v * s;
+  const sat = clamp01(s);
+  const val = clamp01(v);
+  const c = val * sat;
   const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
-  const m = v - c;
+  const m = val - c;
   const idx = Math.floor((((h % 1) + 1) % 1) * 6);
   const [r, g, b] = [
     [c, x, 0],
@@ -159,34 +163,42 @@ const hsv = (h: number, s = 1, v = 1): Rgb => {
     [x, 0, c],
     [c, 0, x],
   ][idx];
-  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  return [
+    Math.max(0, Math.min(255, Math.round((r + m) * 255))),
+    Math.max(0, Math.min(255, Math.round((g + m) * 255))),
+    Math.max(0, Math.min(255, Math.round((b + m) * 255))),
+  ];
 };
 
 /** Returns the best possible frame for controllers that only accept a whole-strip RGB command. */
 export function renderCustom(style: number, seconds: number, energy: number, speed = 5): Rgb {
-  const t = seconds * (0.15 + speed * 0.12);
-  const e = Math.max(0, Math.min(1, energy));
-  const phase = [
-    t,
+  const t = seconds * (0.35 + speed * 0.22);
+  const e = clamp01(energy);
+  const s = style % 20;
+  const wave = [
+    t * 0.45,
     Math.sin(t),
-    Math.cos(t * 1.7),
-    Math.sin(t * t),
-    Math.abs(Math.sin(t)),
-    Math.sin(t * 0.5 + e * 5),
-    Math.cos(t * 2 + e),
-    Math.sin(t * 3),
-    Math.sin(t + Math.sin(t)),
-    Math.cos(t * 0.7),
-    t * 0.25,
-    Math.sin(t * 0.9),
-    Math.sin(t * 1.3),
-    Math.cos(t * 0.4),
-    Math.sin(t * 1.9),
-    t * 0.12,
-    Math.sin(t * 0.6),
+    Math.cos(t * 1.4),
+    Math.sin(t * 1.9 + Math.cos(t * 0.7)),
+    Math.abs(Math.sin(t * 1.2)),
+    Math.sin(t * 0.8 + e * 3.2),
+    Math.cos(t * 1.7 + e * 1.5),
+    Math.sin(t * 2.4),
+    Math.sin(t + Math.sin(t * 1.3)),
+    Math.cos(t * 0.9),
+    t * 0.3,
+    Math.sin(t * 1.1),
+    Math.sin(t * 1.5),
+    Math.cos(t * 0.75),
+    Math.sin(t * 2.1),
+    t * 0.22,
+    Math.sin(t * 0.95),
     Math.cos(t * 2.3),
-    Math.sin(t * 0.33),
-    Math.cos(t * 0.15),
-  ][style % 20];
-  return hsv((phase * 0.21 + style / 20 + e * 0.12) % 1, 0.65 + 0.35 * e, 0.35 + 0.65 * (0.45 + 0.55 * Math.abs(phase)));
+    Math.sin(t * 0.65),
+    Math.cos(t * 0.55),
+  ][s];
+  const hue = (wave * 0.28 + s / 20 + e * 0.18) % 1;
+  const pulse = s === 0 || s === 10 || s === 15 ? 0.5 + 0.5 * Math.sin(t * 1.2) : 0.5 + 0.5 * Math.sin(wave * Math.PI);
+  const val = clamp01(0.28 + 0.72 * Math.max(pulse * 0.7, e));
+  return hsv(hue, 0.75 + 0.25 * e, val);
 }

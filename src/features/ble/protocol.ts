@@ -14,6 +14,9 @@ export function packet(family: Family, opcode: number, ...payload: number[]) {
   );
 }
 
+export const effectSolid = (f: Family) => (f === "v2" ? 0xbe : 0x63);
+export const effectWhite = (f: Family) => (f === "v2" ? 0xbf : 0xcc);
+
 export const commands = {
   query: (f: Family) => packet(f, f === "v2" ? 0x70 : 0x1d),
   power: (f: Family, on: boolean) => packet(f, f === "v2" ? 0x62 : 0x0f, on ? 1 : 0),
@@ -25,6 +28,7 @@ export const commands = {
     f === "v2" ? packet(f, 0x76, clamp(value, 0, 255), 0) : packet(f, 0x21, clamp(value, 0, 255), 0xff),
   speed: (f: Family, value: number) => packet(f, f === "v2" ? 0x67 : 0x14, clamp(value, 1, 10)),
   length: (value: number) => packet("v2", 0x68, clamp(value, 1, 150)),
+  lightMode: (f: Family, mode: number) => packet(f, f === "v2" ? 0x6a : 0x16, clamp(mode, 0, 2)),
   sensitivity: (f: Family, value: number) => packet(f, f === "v2" ? 0x6b : 0x17, clamp(value, 1, f === "v2" ? 16 : 15)),
   audioInput: (f: Family, value: number) => packet(f, f === "v2" ? 0x6c : 0x19, clamp(value, 0, 2)),
 };
@@ -164,11 +168,14 @@ export function looksLikeBanlanx(
 
 export type DeviceState = {
   power?: boolean;
+  lightMode?: number;
   effect?: number;
   brightness?: number;
   speed?: number;
   length?: number;
   rgb?: Rgb;
+  audioInput?: number;
+  sensitivity?: number;
 };
 
 export class StatusAssembler {
@@ -205,11 +212,14 @@ export class StatusAssembler {
       if (msg.length < 12) return null;
       return {
         power: msg[0] === 1,
+        lightMode: msg[1],
         effect: msg[2],
         brightness: msg[4],
         speed: msg[5],
         length: msg[6],
         rgb: [msg[7], msg[8], msg[9]],
+        audioInput: msg[10],
+        sensitivity: msg[11],
       };
     }
 
@@ -232,7 +242,9 @@ export class StatusAssembler {
       brightness: msg[1],
       speed: msg[2],
       effect: msg[4],
+      lightMode: msg[5],
       rgb: [msg[6], msg[7], msg[8]],
+      sensitivity: msg[9],
     };
   }
 }

@@ -6,15 +6,40 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 export type AudioFrame = { level: number; bass: number; mid: number; treble: number; beat: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
-/** Microphone PCM capture plus a deliberately small analyser suitable for 15–20 LED frames/sec. */
+class DbAgc {
+  private peak = -30;
+  private floor = -60;
+
+  reset() {
+    this.peak = -30;
+    this.floor = -60;
+  }
+
+  process(db: number, dt: number): number {
+    this.peak = Math.max(db, this.peak - 4 * dt);
+    this.floor = Math.min(db, this.floor + 6 * dt);
+    const span = Math.max(this.peak - this.floor, 12);
+    return clamp((db - (this.peak - span)) / span);
+  }
+}
+
+/** Microphone PCM capture with dB-domain AGC so LEDs react cleanly at any music volume. */
 export class MicrophoneAnalyser {
   private callback: ((frame: AudioFrame) => void) | null = null;
-  private floor = 0.01;
-  private peak = 0.1;
+  private agcLevel = new DbAgc();
+  private agcBass = new DbAgc();
+  private agcMid = new DbAgc();
+  private agcTreble = new DbAgc();
+  private envLevel = 0;
   private lastEnergy = 0;
+  private sensitivity = 10; // 1..16
   private started = false;
   private listenerAttached = false;
   private lastEmitAt = 0;
+
+  setSensitivity(value: number) {
+    this.sensitivity = Math.max(1, Math.min(16, Math.round(value)));
+  }
 
   async start(callback: (frame: AudioFrame) => void) {
     if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
@@ -26,17 +51,21 @@ export class MicrophoneAnalyser {
         throw new Error("Microphone permission was denied.");
       }
     }
-    this.stop();
+    await this.stopAsync();
     this.callback = callback;
-    this.floor = 0.01;
-    this.peak = 0.1;
+    this.agcLevel.reset();
+    this.agcBass.reset();
+    this.agcMid.reset();
+    this.agcTreble.reset();
+    this.envLevel = 0;
     this.lastEnergy = 0;
     this.lastEmitAt = 0;
+
     AudioRecord.init({
       sampleRate: 16000,
       channels: 1,
       bitsPerSample: 16,
-      audioSource: 6,
+      audioSource: 1, // MediaRecorder.AudioSource.MIC (avoids VOICE_RECOGNITION music suppression)
       wavFile: "led-controller.wav",
     });
     if (!this.listenerAttached) {
@@ -52,7 +81,21 @@ export class MicrophoneAnalyser {
     if (!this.started) return;
     this.started = false;
     try {
-      AudioRecord.stop();
+      void AudioRecord.stop();
+    } catch {
+      // Ignore stop errors if recorder was not active.
+    }
+  }
+
+  private async stopAsync() {
+    this.callback = null;
+    if (!this.started) return;
+    this.started = false;
+    try {
+      await Promise.race([
+        AudioRecord.stop(),
+        new Promise<void>(resolve => setTimeout(resolve, 400)),
+      ]);
     } catch {
       // Ignore stop errors if recorder was not active.
     }
@@ -61,14 +104,15 @@ export class MicrophoneAnalyser {
   private onData = (base64: string) => {
     if (!this.started || !this.callback) return;
     const now = Date.now();
-    if (now - this.lastEmitAt < 50) return;
+    const elapsedMs = this.lastEmitAt ? now - this.lastEmitAt : 55;
+    if (this.lastEmitAt && elapsedMs < 50) return;
     this.lastEmitAt = now;
+    const dt = Math.max(0.02, Math.min(0.25, elapsedMs / 1000));
 
     const raw = decode(base64);
     const totalSamples = Math.floor(raw.length / 2);
     if (!totalSamples) return;
 
-    // Downsample / window up to 128 samples so DFT runs smoothly on the JS thread.
     const step = Math.max(1, Math.floor(totalSamples / 128));
     const count = Math.min(128, Math.floor(totalSamples / step));
     if (!count) return;
@@ -85,12 +129,11 @@ export class MicrophoneAnalyser {
       sum += s * s;
     }
 
-    const rms = Math.sqrt(sum / count);
-    this.floor = Math.min(rms, this.floor + 0.0005);
-    this.peak = Math.max(rms, this.peak * 0.995);
-    const level = clamp((rms - this.floor) / Math.max(0.02, this.peak - this.floor));
+    const meanSq = sum / count;
+    const rmsDb = 10 * Math.log10(meanSq + 1e-12);
+    const silent = rmsDb < -65;
 
-    const band = (from: number, to: number, binStep = 1) => {
+    const bandPower = (from: number, to: number, binStep = 1) => {
       let power = 0;
       let bins = 0;
       for (let k = from; k < to; k += binStep) {
@@ -102,17 +145,30 @@ export class MicrophoneAnalyser {
           re += samples[n] * Math.cos(angle);
           im -= samples[n] * Math.sin(angle);
         }
-        power += re * re + im * im;
+        power += (re * re + im * im) / (count * count);
         bins++;
       }
-      return Math.sqrt(power / Math.max(1, bins)) / count;
+      return power / Math.max(1, bins);
     };
 
-    const bass = clamp(band(1, 4, 1) * 8);
-    const mid = clamp(band(4, 16, 2) * 8);
-    const treble = clamp(band(16, 48, 4) * 8);
-    const beat = level > 0.55 && level > this.lastEnergy * 1.35;
-    this.lastEnergy = this.lastEnergy * 0.82 + level * 0.18;
-    this.callback?.({ level, bass, mid, treble, beat });
+    const gate = 0.7 * ((16 - this.sensitivity) / 15);
+    const applyGate = (v: number) => clamp((v - gate) / Math.max(0.15, 1 - gate));
+
+    const rawLevel = silent ? 0 : applyGate(this.agcLevel.process(rmsDb, dt));
+    const tau = rawLevel > this.envLevel ? 0.025 : 0.16;
+    this.envLevel += (rawLevel - this.envLevel) * (1 - Math.exp(-dt / tau));
+
+    const bassDb = 10 * Math.log10(bandPower(1, 4, 1) + 1e-12);
+    const midDb = 10 * Math.log10(bandPower(4, 16, 2) + 1e-12);
+    const trebleDb = 10 * Math.log10(bandPower(16, 48, 4) + 1e-12);
+
+    const bass = silent ? 0 : applyGate(this.agcBass.process(bassDb, dt));
+    const mid = silent ? 0 : applyGate(this.agcMid.process(midDb, dt));
+    const treble = silent ? 0 : applyGate(this.agcTreble.process(trebleDb, dt));
+
+    const beat = this.envLevel > 0.45 && this.envLevel > this.lastEnergy * 1.25;
+    this.lastEnergy = this.lastEnergy * 0.8 + this.envLevel * 0.2;
+
+    this.callback?.({ level: this.envLevel, bass, mid, treble, beat });
   };
 }
