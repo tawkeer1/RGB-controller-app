@@ -69,10 +69,13 @@ export default function Home() {
   const hexRef = useRef(hex);
   hexRef.current = hex;
 
-  const stopAnimation = () => {
+  const stopAnimation = (turnOff = false) => {
     animToken.current += 1;
     microphone.stop();
     client.drop("color");
+    if (turnOff && client.connected) {
+      client.setColor([0, 0, 0], 0).catch(() => undefined);
+    }
     setMusic(false);
     setMicLevel(0);
   };
@@ -273,6 +276,7 @@ export default function Home() {
       client.ensureSolidMode();
       microphone.setSensitivity(sensitivity);
       startedAt.current = Date.now();
+      let sentDark = false;
       await microphone.start(frame => {
         if (!client.connected) {
           stopAnimation();
@@ -281,7 +285,15 @@ export default function Home() {
         if (AppState.currentState === "active") {
           setMicLevel(frame.level);
         }
-        const levelScaled = Math.max(8, Math.round(brightnessRef.current * (0.15 + 0.85 * frame.level)));
+        if (frame.level <= 0 && !frame.beat) {
+          if (!sentDark) {
+            sentDark = true;
+            client.setColor([0, 0, 0], 0).catch(() => undefined);
+          }
+          return;
+        }
+        sentDark = false;
+        const levelScaled = Math.max(1, Math.round(brightnessRef.current * frame.level));
         client
           .setColor(
             renderMusicFrame(
@@ -596,7 +608,7 @@ export default function Home() {
                   <View style={styles.micMeterTrack}>
                     <View style={[styles.micMeterFill, { width: `${Math.round(micLevel * 100)}%` }]} />
                   </View>
-                  <Pressable onPress={stopAnimation} style={styles.stopMicBtn}>
+                  <Pressable onPress={() => stopAnimation(true)} style={styles.stopMicBtn}>
                     <Text style={styles.stopMicText}>Stop</Text>
                   </Pressable>
                 </View>

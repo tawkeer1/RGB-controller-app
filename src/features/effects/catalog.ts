@@ -354,6 +354,9 @@ export function renderMusicFrame(
   speed = 5,
   baseRgb: Rgb = [124, 92, 255],
 ): Rgb {
+  if (frame.level <= 0 && !frame.beat) {
+    return [0, 0, 0];
+  }
   const energy =
     mode.band === "bass"
       ? frame.bass
@@ -362,43 +365,49 @@ export function renderMusicFrame(
         : mode.band === "treble"
           ? frame.treble
           : frame.level;
-  const boost = clamp01(energy + (frame.beat ? 0.32 : 0));
+  const boost = clamp01(Math.max(frame.level * 0.45, energy) + (frame.beat ? 0.32 : 0));
+  if (boost <= 0) {
+    return [0, 0, 0];
+  }
   const style = mode.style ?? 0;
 
   if (mode.singleColor) {
     const { h, s } = rgbToHsv(baseRgb);
     const sparkle = style === 3 && frame.beat ? 0.35 : 1;
-    const pulse = clamp01(0.15 + 0.85 * boost);
-    return hsv(h, Math.max(0.2, s * sparkle), pulse);
+    return hsv(h, Math.max(0.2, s * sparkle), boost);
   }
 
   // Classic themed palettes (Love & Peace, Christmas, Heartbeat, Party)
   if (mode.name === "Love & Peace") {
-    return samplePalette([[255, 42, 106], [244, 244, 244], [47, 107, 255]], seconds * 0.35 + boost * 0.5, 0.25 + 0.75 * boost);
+    return samplePalette([[255, 42, 106], [244, 244, 244], [47, 107, 255]], seconds * 0.35 + boost * 0.5, boost);
   }
   if (mode.name === "Christmas") {
-    return samplePalette([[255, 32, 32], [34, 224, 90], [244, 244, 244]], Math.floor(seconds * 1.5 + (frame.beat ? 1 : 0)) / 3, 0.3 + 0.7 * boost);
+    return samplePalette(
+      [[255, 32, 32], [34, 224, 90], [244, 244, 244]],
+      Math.floor(seconds * 1.5 + (frame.beat ? 1 : 0)) / 3,
+      boost,
+    );
   }
   if (mode.name === "Heartbeat" || mode.name === "Heartbeat Pulse" || mode.name === "Crimson Heart") {
-    const val = frame.beat ? 1 : clamp01(0.12 + 0.88 * Math.pow(frame.bass, 1.3));
+    const val = frame.beat ? 1 : clamp01(Math.pow(Math.max(frame.bass, frame.level * 0.6), 1.3));
     return hsv(0.97 + frame.bass * 0.03, 0.92, val);
   }
   if (mode.name === "Full Color VuMeter") {
-    // Green -> Yellow -> Red with volume
     const hue = clamp01(0.35 * (1 - boost));
-    return hsv(hue, 1, clamp01(0.2 + 0.8 * boost));
+    return hsv(hue, 1, boost);
   }
   if (mode.name === "Party" || mode.name === "EDM Strobe Drop" || mode.name === "Beat Explosion") {
     const hue = (seconds * (0.4 + speed * 0.1) + (frame.beat ? 0.37 : 0) + frame.treble * 0.25) % 1;
     const sat = frame.beat ? 0.4 : 1;
-    return hsv(hue, sat, clamp01(0.2 + 0.8 * boost));
+    return hsv(hue, sat, boost);
   }
 
   // Frequency-driven color shift across the remaining modes
   const spectralHue =
     ((frame.treble * 0.45 - frame.bass * 0.25 + seconds * (0.08 + speed * 0.04) + style * 0.07) % 1 + 1) % 1;
   if (style % 3 === 0) {
-    return hsv(spectralHue, 0.7 + 0.3 * frame.mid, clamp01(0.22 + 0.78 * boost));
+    return hsv(spectralHue, 0.7 + 0.3 * frame.mid, boost);
   }
-  return renderCustom(style, seconds, boost, speed);
+  const [r, g, b] = renderCustom(style, seconds, boost, speed);
+  return [Math.round(r * boost), Math.round(g * boost), Math.round(b * boost)];
 }

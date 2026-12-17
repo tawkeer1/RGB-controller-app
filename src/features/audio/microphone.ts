@@ -13,30 +13,46 @@ const micService = NativeModules.MicService as MicServiceNative | undefined;
 export type AudioFrame = { level: number; bass: number; mid: number; treble: number; beat: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
-class DbAgc {
+class NoiseGatedAgc {
+  private noiseFloor = -55;
   private peak = -30;
-  private floor = -60;
 
   reset() {
+    this.noiseFloor = -55;
     this.peak = -30;
-    this.floor = -60;
   }
 
-  process(db: number, dt: number): number {
-    this.peak = Math.max(db, this.peak - 4 * dt);
-    this.floor = Math.min(db, this.floor + 6 * dt);
-    const span = Math.max(this.peak - this.floor, 12);
-    return clamp((db - (this.peak - span)) / span);
+  /** Normalizes `db` strictly above the adaptive room noise floor; returns 0 in silence/steady noise. */
+  process(db: number, dt: number, sensitivity: number): number {
+    // Track floor downward quickly, upward slowly (and freeze upward tracking during loud audio).
+    if (db < this.noiseFloor) {
+      this.noiseFloor = Math.max(-75, this.noiseFloor + (db - this.noiseFloor) * Math.min(1, 3 * dt));
+    } else if (db < this.noiseFloor + 8) {
+      this.noiseFloor = Math.min(-25, this.noiseFloor + 1.5 * dt);
+    } else {
+      this.noiseFloor = Math.min(-25, this.noiseFloor + 0.25 * dt);
+    }
+
+    const t = (Math.max(1, Math.min(16, sensitivity)) - 1) / 15; // 0 (low sens) .. 1 (high sens)
+    const snrMargin = 11 - 8.5 * t; // 11 dB at sens 1 -> 2.5 dB at sens 16
+    const absFloor = -34 - 24 * t; // -34 dB at sens 1 -> -58 dB at sens 16
+    const gateDb = Math.max(absFloor, this.noiseFloor + snrMargin);
+
+    // Keep peak above gateDb so span never collapses onto the noise floor.
+    this.peak = Math.max(db, gateDb + 8, this.peak - 3.5 * dt);
+    if (db <= gateDb) return 0;
+
+    return clamp((db - gateDb) / Math.max(8, this.peak - gateDb));
   }
 }
 
-/** Microphone PCM capture with dB-domain AGC so LEDs react cleanly at any music volume. */
+/** Microphone PCM capture with noise-gated dB AGC: reacts to music, completely dark in silence. */
 export class MicrophoneAnalyser {
   private callback: ((frame: AudioFrame) => void) | null = null;
-  private agcLevel = new DbAgc();
-  private agcBass = new DbAgc();
-  private agcMid = new DbAgc();
-  private agcTreble = new DbAgc();
+  private agcLevel = new NoiseGatedAgc();
+  private agcBass = new NoiseGatedAgc();
+  private agcMid = new NoiseGatedAgc();
+  private agcTreble = new NoiseGatedAgc();
   private envLevel = 0;
   private lastEnergy = 0;
   private sensitivity = 10; // 1..16
@@ -151,7 +167,6 @@ export class MicrophoneAnalyser {
 
     const meanSq = sum / count;
     const rmsDb = 10 * Math.log10(meanSq + 1e-12);
-    const silent = rmsDb < -65;
 
     const bandPower = (from: number, to: number, binStep = 1) => {
       let power = 0;
@@ -171,22 +186,23 @@ export class MicrophoneAnalyser {
       return power / Math.max(1, bins);
     };
 
-    const gate = 0.7 * ((16 - this.sensitivity) / 15);
-    const applyGate = (v: number) => clamp((v - gate) / Math.max(0.15, 1 - gate));
-
-    const rawLevel = silent ? 0 : applyGate(this.agcLevel.process(rmsDb, dt));
-    const tau = rawLevel > this.envLevel ? 0.025 : 0.16;
+    const rawLevel = this.agcLevel.process(rmsDb, dt, this.sensitivity);
+    const tau = rawLevel > this.envLevel ? 0.025 : 0.12;
     this.envLevel += (rawLevel - this.envLevel) * (1 - Math.exp(-dt / tau));
+    if (rawLevel === 0 && this.envLevel < 0.03) {
+      this.envLevel = 0;
+    }
 
     const bassDb = 10 * Math.log10(bandPower(1, 4, 1) + 1e-12);
     const midDb = 10 * Math.log10(bandPower(4, 16, 2) + 1e-12);
     const trebleDb = 10 * Math.log10(bandPower(16, 48, 4) + 1e-12);
 
-    const bass = silent ? 0 : applyGate(this.agcBass.process(bassDb, dt));
-    const mid = silent ? 0 : applyGate(this.agcMid.process(midDb, dt));
-    const treble = silent ? 0 : applyGate(this.agcTreble.process(trebleDb, dt));
+    const silent = this.envLevel === 0;
+    const bass = silent ? 0 : this.agcBass.process(bassDb, dt, this.sensitivity);
+    const mid = silent ? 0 : this.agcMid.process(midDb, dt, this.sensitivity);
+    const treble = silent ? 0 : this.agcTreble.process(trebleDb, dt, this.sensitivity);
 
-    const beat = this.envLevel > 0.45 && this.envLevel > this.lastEnergy * 1.25;
+    const beat = !silent && this.envLevel > 0.35 && this.envLevel > this.lastEnergy * 1.25;
     this.lastEnergy = this.lastEnergy * 0.8 + this.envLevel * 0.2;
 
     this.callback?.({ level: this.envLevel, bass, mid, treble, beat });
