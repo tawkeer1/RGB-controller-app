@@ -17,10 +17,9 @@ import {
   Effect,
   mobileMusicModes,
   nativeEffects,
-  nativeMusicEffects,
   renderCustom,
+  renderMusicFrame,
   tawkeerEffects,
-  v3MusicEffects,
   v3NativeEffects,
 } from "@/features/effects/catalog";
 import { MicrophoneAnalyser } from "@/features/audio/microphone";
@@ -225,11 +224,8 @@ export default function Home() {
     try {
       stopAnimation();
       setSelected(effect.id);
-      if (effect.kind === "native" || (effect.kind === "music" && effect.id < 0x200)) {
+      if (effect.kind === "native") {
         activeModeRef.current = "native";
-        if (effect.kind === "music") {
-          client.ensureControllerMic(sensitivity);
-        }
         await client.setEffect(effect.id);
         await client.setBrightness(brightnessRef.current);
         await client.setSpeed(speedRef.current);
@@ -283,16 +279,15 @@ export default function Home() {
           return;
         }
         setMicLevel(frame.level);
-        const energy =
-          mode.style === 0 ? frame.bass : mode.style === 10 ? frame.treble : mode.style === 5 ? frame.mid : frame.level;
         const levelScaled = Math.max(8, Math.round(brightnessRef.current * (0.15 + 0.85 * frame.level)));
         client
           .setColor(
-            renderCustom(
-              mode.style ?? 0,
+            renderMusicFrame(
+              mode,
               (Date.now() - startedAt.current) / 1000,
-              energy + (frame.beat ? 0.3 : 0),
+              frame,
               speedRef.current,
+              hexToRgb(hexRef.current),
             ),
             levelScaled,
           )
@@ -334,9 +329,6 @@ export default function Home() {
   const updateSensitivity = (value: number) => {
     setSensitivity(value);
     microphone.setSensitivity(value);
-    if (client.connected && activeModeRef.current === "native") {
-      client.setSensitivity(value).catch(() => undefined);
-    }
   };
 
   const saveColor = (value: string) => {
@@ -350,13 +342,12 @@ export default function Home() {
   };
 
   const controllerEffects = family === "v3" ? v3NativeEffects : nativeEffects;
-  const controllerMusic = family === "v3" ? v3MusicEffects : nativeMusicEffects;
 
   const allEffects = useMemo(() => {
     if (tab === "tawkeer") return tawkeerEffects;
-    if (tab === "music") return [...controllerMusic, ...mobileMusicModes];
+    if (tab === "music") return mobileMusicModes;
     return controllerEffects;
-  }, [tab, controllerEffects, controllerMusic]);
+  }, [tab, controllerEffects]);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(allEffects.map(effect => effect.category)))],
@@ -374,10 +365,8 @@ export default function Home() {
   );
 
   const selectedEffect = useMemo(
-    () =>
-      [...controllerEffects, ...tawkeerEffects, ...controllerMusic, ...mobileMusicModes].find(e => e.id === selected) ??
-      null,
-    [selected, controllerEffects, controllerMusic],
+    () => [...controllerEffects, ...tawkeerEffects, ...mobileMusicModes].find(e => e.id === selected) ?? null,
+    [selected, controllerEffects],
   );
 
   const visibleDevices = useMemo(
@@ -577,10 +566,10 @@ export default function Home() {
             {tab === "music" && (
               <SliderControl
                 compact
-                label="Sensitivity"
+                label="Mic sensitivity"
                 value={sensitivity}
                 min={1}
-                max={family === "v3" ? 15 : 16}
+                max={16}
                 formatValue={v => `${v}`}
                 accentColor="#34d399"
                 onChange={updateSensitivity}
@@ -613,13 +602,13 @@ export default function Home() {
                 <Pressable
                   onPress={() =>
                     Alert.alert(
-                      "Music modes",
-                      "Tap any Phone microphone card to react using your phone's mic, or Controller music to use the strip's built-in mic.",
+                      "Phone microphone",
+                      "Tap any of the 50 modes below to react in real time using your phone's microphone.",
                     )
                   }
                   style={[styles.primary, styles.musicBtn]}
                 >
-                  <Text style={styles.primaryText}>Tap a card below to start music mode</Text>
+                  <Text style={styles.primaryText}>Tap any mode below to start phone microphone</Text>
                 </Pressable>
               )}
             </View>
@@ -670,7 +659,7 @@ export default function Home() {
               <EffectCard
                 effect={item}
                 selected={selected === item.id}
-                onPress={() => (item.kind === "music" && item.id >= 0x200 ? startMusic(item) : applyEffect(item))}
+                onPress={() => (item.kind === "music" ? startMusic(item) : applyEffect(item))}
               />
             )}
             ListEmptyComponent={<Text style={styles.empty}>No effects match that search.</Text>}
