@@ -31,7 +31,17 @@ A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED stri
 
 > **Important:** This app uses native Bluetooth (`react-native-ble-plx`) and live microphone PCM capture (`react-native-audio-record`), so it **cannot run in Expo Go**. Test on a **physical Android or iOS device** using a build below.
 
-### Option 1: Build an Android APK on Expo Cloud (EAS)
+### Option 1: Build & Run Locally on Expo Go(Simplest way to test locally)
+Download expo go from playstore
+```bash
+cd mobile
+npm install
+npx expo prebuild --clean
+npx expo start -c
+```
+Open Expo Go on phone and scan QR code which you get on terminal
+
+### Option 2: Build an Android APK on Expo Cloud (EAS)
 
 1. Install EAS CLI and log in:
    ```bash
@@ -50,7 +60,7 @@ A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED stri
    *(Or use `--profile development` to build a dev-client APK for live reload with `npm start`.)*
 4. Download the `.apk` from the link or QR code shown by EAS and install it on your Android phone.
 
-### Option 2: Build & Run Locally via USB
+### Option 3: Build & Run Locally via USB
 
 ```bash
 cd mobile
@@ -60,7 +70,6 @@ npx expo run:android
 # or on macOS for iOS:
 npx expo run:ios
 ```
-
 ---
 
 ## Permissions
