@@ -5,23 +5,24 @@ A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED stri
 > Unofficial project, not affiliated with BanlanX / SPLED.
 
 ---
-<<<<<<< HEAD
+
 ## Preview
-<p align="center"> <img src="./src/imges/Image1.jpeg" width="220" alt="Expense screen"> <img src="./src/imges/Image2.jpeg" width="220" alt="Shop screen"> <img src="./src/imges/Image3.jpeg" width="220" alt="Shop screen"> 
-<img src="./src/imges/Image4.jpeg" width="220" alt="Shop screen"> <img src="./src/imges/image5.jpeg" width="220" alt="Shop screen"> 
-</p>
-=======
-## Incase you want to try the App
-[Download apk](https://drive.google.com/file/d/1PYp-_614QI_AkJWBCTfEubsdvX91GGZb/view?usp=drivesdk) 
->>>>>>> 58af85192e7baeaa7de678651816f66c0cf6934a
+
+| Devices | Color | Effects | Custom | Music |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="./src/imges/Image4.jpeg" width="160" alt="Devices screen" /> | <img src="./src/imges/image5.jpeg" width="160" alt="Color picker screen" /> | <img src="./src/imges/Image3.jpeg" width="160" alt="Effects screen" /> | <img src="./src/imges/Image2.jpeg" width="160" alt="Custom effects screen" /> | <img src="./src/imges/Image1.jpeg" width="160" alt="Music sync screen" /> |
+
+## Try the App
+
+- [Download Android APK](https://drive.google.com/file/d/1PYp-_614QI_AkJWBCTfEubsdvX91GGZb/view?usp=drivesdk)
 
 ## Features
 
 - **Bluetooth LE Discovery & Control:** Automatic BanlanX v2/v3 model detection, power ON/OFF toggle, disconnect support, manual protocol switcher, and a coalescing BLE write queue for smooth, lag-free slider updates.
 - **Color Picker:** Interactive Hue, Saturation, and Brightness sliders, live RGB & editable `#RRGGBB` Hex input, 18 color presets, and saved favorite swatches.
 - **Built-in Controller Effects:** All 142 BanlanX v2 effects and 21 BanlanX v3 effects with category filter pills, search, active effect highlighting, speed, and effect length sliders.
-- **Custom Effects:** 100 app-rendered animations (`Tawkeer_1`–`Tawkeer_100`) across 20 motion profiles.
-- **Music Reactive Modes:** Controller music effects plus 15 real-time phone-microphone modes (bass, mid, treble, and beat detection).
+- **Custom Effects:** 120 app-rendered animations (`Tawkeer_1`–`Tawkeer_120`) across unique motion profiles and palettes.
+- **Music Reactive Modes:** 50 real-time phone-microphone modes (including background listening on Android via a microphone foreground service) with bass, mid, treble, beat detection, and noise-gated silence cutoff.
 
 ---
 
