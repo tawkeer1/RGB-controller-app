@@ -5,6 +5,10 @@ A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED stri
 > Unofficial project, not affiliated with BanlanX / SPLED.
 
 ---
+## Preview
+<p align="center"> <img src="./src/imges/Image1.jpeg" width="220" alt="Expense screen"> <img src="./src/imges/Image2.jpeg" width="220" alt="Shop screen"> <img src="./src/imges/Image3.jpeg" width="220" alt="Shop screen"> 
+<img src="./src/imges/Image4.jpeg" width="220" alt="Shop screen"> <img src="./src/imges/image5.jpeg" width="220" alt="Shop screen"> 
+</p>
 
 ## Features
 
