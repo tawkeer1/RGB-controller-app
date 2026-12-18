@@ -5,10 +5,15 @@ A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED stri
 > Unofficial project, not affiliated with BanlanX / SPLED.
 
 ---
+<<<<<<< HEAD
 ## Preview
 <p align="center"> <img src="./src/imges/Image1.jpeg" width="220" alt="Expense screen"> <img src="./src/imges/Image2.jpeg" width="220" alt="Shop screen"> <img src="./src/imges/Image3.jpeg" width="220" alt="Shop screen"> 
 <img src="./src/imges/Image4.jpeg" width="220" alt="Shop screen"> <img src="./src/imges/image5.jpeg" width="220" alt="Shop screen"> 
 </p>
+=======
+## Incase you want to try the App
+[Download apk](https://drive.google.com/file/d/1PYp-_614QI_AkJWBCTfEubsdvX91GGZb/view?usp=drivesdk) 
+>>>>>>> 58af85192e7baeaa7de678651816f66c0cf6934a
 
 ## Features
 
@@ -38,7 +43,6 @@ A React Native / Expo Bluetooth LE (BLE) controller app for **BanlanX** LED stri
 ### Option 1: Build & Run Locally on Expo Go(Simplest way to test locally)
 Download expo go from playstore
 ```bash
-cd mobile
 npm install
 npx expo prebuild --clean
 npx expo start -c
@@ -54,7 +58,6 @@ Open Expo Go on phone and scan QR code which you get on terminal
    ```
 2. Install project dependencies:
    ```bash
-   cd mobile
    npm install
    ```
 3. Build a standalone `.apk` (`preview` profile):
@@ -67,7 +70,6 @@ Open Expo Go on phone and scan QR code which you get on terminal
 ### Option 3: Build & Run Locally via USB
 
 ```bash
-cd mobile
 npm install
 npx expo prebuild
 npx expo run:android
@@ -87,6 +89,5 @@ When opening the app for the first time, allow:
 ## Development Checks
 
 ```bash
-cd mobile
 npm run typecheck
 ```
